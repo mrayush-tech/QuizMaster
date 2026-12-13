@@ -1,0 +1,26 @@
+# Code runner (Piston). Start it with:   docker compose up -d piston
+# Then, in backend/:                      npm run setup:runner     (installs the languages, checks them, switches code execution on)
+#
+# Piston has NO login. It is published on 127.0.0.1 only: never change the port line to "2000:2000" or expose it to a network.
+# `privileged: true` is required by Piston's sandbox (isolate). Run it on a machine you control, not on a shared server.
+services:
+  piston:
+    image: ghcr.io/engineer-man/piston
+    container_name: piston_api
+    restart: unless-stopped
+    privileged: true
+    ports:
+      - "127.0.0.1:2000:2000"
+    volumes:
+      - piston_data:/piston          # keeps the installed languages across restarts
+    environment:
+      # raise Piston's defaults so it accepts the largest time limit the app allows (10 s) and longer outputs
+      PISTON_RUN_TIMEOUT: "10000"
+      PISTON_COMPILE_TIMEOUT: "20000"
+      PISTON_RUN_CPU_TIME: "10000"
+      PISTON_COMPILE_CPU_TIME: "20000"
+      PISTON_OUTPUT_MAX_SIZE: "65536"
+      PISTON_DISABLE_NETWORKING: "true"   # student code cannot open network connections
+
+volumes:
+  piston_data:
