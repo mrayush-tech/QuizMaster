@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
-  base: '/QuizMaster/',
+  base: process.env.GITHUB_PAGES === 'true' ? '/QuizMaster/' : '/',
   server: {
     port: 5173
   }
