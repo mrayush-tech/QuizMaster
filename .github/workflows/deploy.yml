@@ -37,6 +37,8 @@ jobs:
       - name: Build frontend
         run: npm run build
         working-directory: frontend
+        env:
+          VITE_API_URL: https://quizmaster-q5vu.onrender.com/api
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
@@ -54,4 +56,3 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
-         
