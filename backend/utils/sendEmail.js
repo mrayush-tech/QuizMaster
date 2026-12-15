@@ -1,36 +1,98 @@
-const { Resend } = require('resend');
+const { google } = require('googleapis');
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+const getGmailClient = () => {
+  const {
+    GMAIL_USER,
+    GMAIL_CLIENT_ID,
+    GMAIL_CLIENT_SECRET,
+    GMAIL_REFRESH_TOKEN,
+  } = process.env;
+
+  if (
+    !GMAIL_USER ||
+    !GMAIL_CLIENT_ID ||
+    !GMAIL_CLIENT_SECRET ||
+    !GMAIL_REFRESH_TOKEN
+  ) {
+    throw new Error('Gmail API environment variables are missing');
+  }
+
+  const oauth2Client = new google.auth.OAuth2(
+    GMAIL_CLIENT_ID,
+    GMAIL_CLIENT_SECRET,
+    'https://developers.google.com/oauthplayground'
+  );
+
+  oauth2Client.setCredentials({
+    refresh_token: GMAIL_REFRESH_TOKEN,
+  });
+
+  return google.gmail({
+    version: 'v1',
+    auth: oauth2Client,
+  });
+};
 
 const emailConfigured = () => {
-  return Boolean(process.env.RESEND_API_KEY);
+  return Boolean(
+    process.env.GMAIL_USER &&
+    process.env.GMAIL_CLIENT_ID &&
+    process.env.GMAIL_CLIENT_SECRET &&
+    process.env.GMAIL_REFRESH_TOKEN
+  );
 };
 
 const getTransporter = () => {
-  throw new Error('SMTP is disabled. QuizMaster uses Resend API.');
+  return getGmailClient();
 };
 
 const sendEmail = async ({ to, subject, text, html }) => {
-  if (!process.env.RESEND_API_KEY) {
-    throw new Error('RESEND_API_KEY is missing');
+  if (!emailConfigured()) {
+    throw new Error('Gmail API configuration is missing');
   }
 
-  const { data, error } = await resend.emails.send({
-    from: process.env.EMAIL_FROM || 'QuizMaster <onboarding@resend.dev>',
-    to: [to],
-    subject,
-    text,
-    html,
-  });
+  try {
+    const boundary = 'QuizMaster_' + Date.now();
 
-  if (error) {
-    console.error('[email-otp] Resend failed:', error.message);
+    const message = [
+      `From: QuizMaster <${process.env.GMAIL_USER}>`,
+      `To: ${to}`,
+      `Subject: ${subject}`,
+      'MIME-Version: 1.0',
+      `Content-Type: multipart/alternative; boundary="${boundary}"`,
+      '',
+      `--${boundary}`,
+      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      Buffer.from(text || '').toString('base64'),
+      `--${boundary}`,
+      'Content-Type: text/html; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      Buffer.from(html || '').toString('base64'),
+      `--${boundary}--`,
+    ].join('\r\n');
+
+    const raw = Buffer.from(message).toString('base64url');
+
+    const gmail = getGmailClient();
+
+    const response = await gmail.users.messages.send({
+      userId: 'me',
+      requestBody: { raw },
+    });
+
+    console.log(
+      `[email-otp] Gmail email sent successfully: ${response.data.id}`
+    );
+
+    return response.data;
+
+  } catch (error) {
+    console.error('[email-otp] Gmail API failed:', error.message);
     throw new Error(error.message);
   }
-
-  console.log(`[email-otp] Email sent successfully: ${data.id}`);
-
-  return data;
 };
 
 const escapeHtml = (s) =>
