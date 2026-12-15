@@ -41,5 +41,6 @@
   },
   "devDependencies": {
     "nodemon": "^3.1.7"
+    "googleapis": "^144.0.0"
   }
 }
