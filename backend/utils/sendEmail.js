@@ -1,43 +1,46 @@
-const nodemailer = require('nodemailer');
+const { Resend } = require('resend');
 
-let transporter;
+const resend = new Resend(process.env.RESEND_API_KEY);
 
-// Builds the SMTP connection from environment variables (only once)
-// True only when real SMTP settings are present (the placeholder from .env.example does not count)
 const emailConfigured = () => {
-  const host = (process.env.SMTP_HOST || '').trim();
-  return Boolean(host) && !/example\.com$/i.test(host) && !/^your_/i.test(process.env.SMTP_USER || 'x');
+  return Boolean(process.env.RESEND_API_KEY);
 };
 
 const getTransporter = () => {
-  if (transporter) return transporter;
-
-  const { SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS } = process.env;
-  if (!SMTP_HOST) {
-    throw new Error('SMTP is not configured. Set SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASS in .env');
-  }
-
-  transporter = nodemailer.createTransport({
-    host: SMTP_HOST,
-    port: Number(SMTP_PORT) || 587,
-    secure: SMTP_SECURE === 'true', // true for port 465, false for 587 (STARTTLS)
-    auth: SMTP_USER ? { user: SMTP_USER, pass: SMTP_PASS } : undefined,
-  });
-  return transporter;
+  throw new Error('SMTP is disabled. QuizMaster uses Resend API.');
 };
 
-const sendEmail = ({ to, subject, text, html }) =>
-  getTransporter().sendMail({
-    from: process.env.EMAIL_FROM || process.env.SMTP_USER,
-    to,
+const sendEmail = async ({ to, subject, text, html }) => {
+  if (!process.env.RESEND_API_KEY) {
+    throw new Error('RESEND_API_KEY is missing');
+  }
+
+  const { data, error } = await resend.emails.send({
+    from: process.env.EMAIL_FROM || 'QuizMaster <onboarding@resend.dev>',
+    to: [to],
     subject,
     text,
     html,
   });
 
-// User names are typed by users, so escape them before putting them in HTML
+  if (error) {
+    console.error('[email-otp] Resend failed:', error.message);
+    throw new Error(error.message);
+  }
+
+  console.log(`[email-otp] Email sent successfully: ${data.id}`);
+
+  return data;
+};
+
 const escapeHtml = (s) =>
-  String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  String(s).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[c]));
 
 const layout = (body) => `
   <div style="font-family:Arial,Helvetica,sans-serif;max-width:480px;margin:auto;padding:24px;color:#0f2a3d">
@@ -52,13 +55,13 @@ const sendPasswordResetEmail = (user, resetUrl, minutes) =>
     text:
       `Hi ${user.name},\n\nWe received a request to reset your QuizMaster password.\n` +
       `Open this link within ${minutes} minutes to choose a new password:\n\n${resetUrl}\n\n` +
-      `If you did not request this, you can ignore this email. Your password will not change.`,
+      `If you did not request this, you can ignore this email.`,
     html: layout(`
       <p>Hi ${escapeHtml(user.name)},</p>
       <p>We received a request to reset your QuizMaster password. This link works once and expires in ${minutes} minutes.</p>
       <p><a href="${resetUrl}" style="display:inline-block;background:#12935c;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold">Reset password</a></p>
-      <p style="font-size:13px;color:#5b6b7b">Or copy this link into your browser:<br>${resetUrl}</p>
-      <p style="font-size:13px;color:#5b6b7b">If you did not request this, you can ignore this email. Your password will not change.</p>`),
+      <p style="font-size:13px;color:#5b6b7b">Or copy this link into your browser:<br>${escapeHtml(resetUrl)}</p>
+      <p style="font-size:13px;color:#5b6b7b">If you did not request this, you can ignore this email.</p>`),
   });
 
 const sendVerificationOtpEmail = (user, otp, minutes) =>
@@ -88,4 +91,11 @@ const sendPasswordChangedEmail = (user) =>
       <p style="color:#5b6b7b">If this was not you, reset your password again immediately and contact your administrator.</p>`),
   });
 
-module.exports = { emailConfigured, getTransporter, sendEmail, sendVerificationOtpEmail, sendPasswordResetEmail, sendPasswordChangedEmail };
+module.exports = {
+  emailConfigured,
+  getTransporter,
+  sendEmail,
+  sendVerificationOtpEmail,
+  sendPasswordResetEmail,
+  sendPasswordChangedEmail,
+};
